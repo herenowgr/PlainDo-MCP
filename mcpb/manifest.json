@@ -1,0 +1,43 @@
+{
+  "manifest_version": "0.3",
+  "name": "plaindo-mcp",
+  "display_name": "PlainDo-MCP",
+  "version": "0.1.5-beta.1",
+  "license": "MIT",
+  "description": "Find next actions and manage a local or WebDAV GTD.txt collection with explicit approval for record changes.",
+  "author": {
+    "name": "PlainDo"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "dist/server.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/dist/server.js", "--folder", "${user_config.gtd_folder}"],
+      "env": {
+        "PLAINDO_MCP_TIMEZONE": "${user_config.timezone}"
+      }
+    }
+  },
+  "compatibility": {
+    "platforms": ["win32", "linux", "darwin"],
+    "runtimes": {
+      "node": "^22.18.0 || >=24.0.0"
+    }
+  },
+  "user_config": {
+    "gtd_folder": {
+      "type": "directory",
+      "title": "GTD.txt collection folder",
+      "description": "Choose the local folder containing your GTD.txt lists.",
+      "required": true
+    },
+    "timezone": {
+      "type": "string",
+      "title": "Time zone",
+      "description": "Optional IANA time zone, such as Europe/Athens. Leave blank to use the system time zone.",
+      "default": "",
+      "required": false
+    }
+  }
+}

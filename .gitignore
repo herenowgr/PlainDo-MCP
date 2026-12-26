@@ -1,0 +1,27 @@
+# Local agent instructions and internal notes
+/CHANGELOG.md
+AGENTS.md
+CLAUDE.md
+BACKLOG.md
+/docs/references/
+
+# Dependencies, build outputs, and release packages
+node_modules/
+/dist/
+*.mcpb
+*.tgz
+npm-debug.log*
+
+# Build outputs from the previous vendored Core layout
+/vendor/plaindo/packages/*/dist/
+
+# Local configuration and private runtime state
+.env
+.env.*
+/.claude/settings.local.json
+/.plaindo-mcp/
+/.gtdtxt-mcp/
+
+# OS metadata
+.DS_Store
+Thumbs.db
