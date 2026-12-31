@@ -1,0 +1,121 @@
+name: Linux release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: Version recorded in the MCP package and MCPB manifest
+        required: true
+        type: string
+      mcp_sha:
+        description: Full reviewed PlainDo-MCP commit SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            architecture: x64
+          - runner: ubuntu-24.04-arm
+            architecture: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: PlainDo-MCP
+    env:
+      RELEASE_VERSION: ${{ inputs.release_version }}
+      MCP_SHA: ${{ inputs.mcp_sha }}
+      ARCHITECTURE: ${{ matrix.architecture }}
+
+    steps:
+      - name: Check out PlainDo-MCP
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.mcp_sha }}
+          path: PlainDo-MCP
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          architecture: ${{ matrix.architecture }}
+          package-manager-cache: false
+      - name: Verify native architecture and source revisions
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" || "$MCP_SHA" != "$GITHUB_SHA" ]]; then
+            echo 'Dispatch from the default branch at the reviewed MCP commit.' >&2
+            exit 1
+          fi
+          node -e 'if (process.platform !== "linux" || process.arch !== process.env.ARCHITECTURE) process.exit(1)'
+          node scripts/release-provenance.mjs --version "$RELEASE_VERSION" --mcp-sha "$MCP_SHA" \
+            > "$RUNNER_TEMP/build-provenance.json"
+      - name: Build and verify packages
+        run: |
+          npm ci
+          npm test
+          node scripts/pack-exe.mjs
+          node scripts/pack-mcpb.mjs
+          PLAINDO_TEST_MCP_EXE="$PWD/dist/plaindo-mcp-linux-$ARCHITECTURE" node --test scripts/verify-calendar-stdio.mjs
+      - name: Assemble candidate files and verify checksums
+        run: |
+          stage="$RUNNER_TEMP/candidate"
+          bundle="$RUNNER_TEMP/standalone"
+          mkdir "$stage" "$bundle"
+          install -m 755 "dist/plaindo-mcp-linux-$ARCHITECTURE" "$bundle/plaindo-mcp"
+          curl --fail --silent --show-error --location --retry 2 --retry-connrefused \
+            https://raw.githubusercontent.com/nodejs/node/v26.15.1/LICENSE -o "$RUNNER_TEMP/node-license.txt"
+          node scripts/release-notices.mjs --output "$bundle/licenses" --node-license "$RUNNER_TEMP/node-license.txt"
+          cp scripts/INSTALL-LINUX.txt "$bundle/INSTALL.txt"
+          cp "$RUNNER_TEMP/build-provenance.json" "$stage/"
+          tar -czf "$stage/plaindo-mcp-linux-$ARCHITECTURE.tar.gz" -C "$bundle" plaindo-mcp INSTALL.txt licenses
+          cp "dist/plaindo-mcp-$RELEASE_VERSION.mcpb" "$stage/plaindo-mcp-linux.mcpb"
+          git archive --format=zip --prefix=PlainDo-MCP/ --output="$stage/plaindo-mcp-source.zip" "$MCP_SHA"
+          core_archive=$(node -p 'require(process.argv[1]).core.sourceArchive' "$RUNNER_TEMP/build-provenance.json")
+          curl --fail --silent --show-error --location --retry 2 --retry-connrefused \
+            "$core_archive" -o "$stage/plaindo-core-source.zip"
+          cd "$stage"
+          sha256sum ./* > SHA256SUMS.txt
+          sha256sum --strict -c SHA256SUMS.txt
+      - name: Upload candidate
+        id: candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plaindo-mcp-linux-${{ matrix.architecture }}-candidate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error
+      - name: Download candidate
+        id: first_download
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.candidate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/downloaded-candidate
+      - name: Wait for artifact visibility
+        if: steps.first_download.outcome == 'failure'
+        run: sleep 10
+      - name: Retry the same candidate download
+        id: retry_download
+        if: steps.first_download.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.candidate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/downloaded-candidate-retry
+      - name: Verify the downloaded files
+        env:
+          DOWNLOAD_PATH: ${{ steps.retry_download.outputs.download-path || steps.first_download.outputs.download-path }}
+        run: |
+          download="$DOWNLOAD_PATH"
+          (cd "$download" && sha256sum --strict -c SHA256SUMS.txt)
+          extracted="$(mktemp -d)"
+          tar -xzf "$download/plaindo-mcp-linux-$ARCHITECTURE.tar.gz" -C "$extracted"
+          GTDTXT_EXE_UNDER_TEST="$extracted/plaindo-mcp" GTDTXT_MCPB_UNDER_TEST="$download/plaindo-mcp-linux.mcpb" \
+            node --test scripts/verify-exe.mjs scripts/verify-mcpb.mjs

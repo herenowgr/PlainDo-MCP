@@ -1,0 +1,43 @@
+PlainDo-MCP (Linux)
+
+You need Codex CLI or Claude Code, and a folder with your GTD.txt lists.
+It is the folder that contains inbox.txt.
+
+
+INSTALL
+
+1. Put this folder where it can stay. The assistant runs the program
+   from here.
+2. Open a terminal in this folder.
+3. Run one of these commands, with your own path at the end.
+
+   Codex:
+   codex mcp add plaindo -- "$PWD/plaindo-mcp" --folder "/path/to/collection"
+
+   Claude Code:
+   claude mcp add --transport stdio --scope user plaindo -- "$PWD/plaindo-mcp" --folder "/path/to/collection"
+
+4. Start a new chat and ask: What's still in my Inbox?
+
+
+IF IT DOES NOT START
+
+Check that the program can read your lists:
+
+   ./plaindo-mcp check --folder "/path/to/collection"
+
+
+UPDATE
+
+Replace the program with the new one and restart your assistant.
+
+
+UNINSTALL
+
+1. If you saved a calendar password, remove the account in calendar
+   settings first.
+2. Run "codex mcp remove plaindo" or
+   "claude mcp remove --scope user plaindo".
+3. Delete this folder. Your lists are not touched.
+
+Guide: https://plaindo.eu/mcp

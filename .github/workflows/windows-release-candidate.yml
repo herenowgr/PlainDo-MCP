@@ -1,0 +1,141 @@
+name: Windows release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: Version recorded in the MCP package and MCPB manifest
+        required: true
+        type: string
+      mcp_sha:
+        description: Full reviewed PlainDo-MCP commit SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RELEASE_VERSION: ${{ inputs.release_version }}
+      MCP_SHA: ${{ inputs.mcp_sha }}
+    steps:
+      - name: Confirm reviewed revisions
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if ($env:GITHUB_REF -cne "refs/heads/$env:DEFAULT_BRANCH" -or $env:MCP_SHA -cne $env:GITHUB_SHA) {
+            throw 'Dispatch from the default branch at the reviewed MCP commit.'
+          }
+
+      - name: Check out PlainDo-MCP
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.mcp_sha }}
+          path: PlainDo-MCP
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          architecture: x64
+          package-manager-cache: false
+
+      - name: Verify and record source provenance
+        working-directory: PlainDo-MCP
+        run: |
+          $provenance = node scripts/release-provenance.mjs --version $env:RELEASE_VERSION --mcp-sha $env:MCP_SHA
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $provenance | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'release-provenance.json') -Encoding utf8
+
+      - name: Install locked dependencies
+        working-directory: PlainDo-MCP
+        run: npm ci
+
+      - name: Build once and run the MCP tests
+        working-directory: PlainDo-MCP
+        run: npm test
+
+      - name: Package and verify the standalone and Claude Desktop builds
+        working-directory: PlainDo-MCP
+        run: |
+          node scripts/pack-exe.mjs
+          node scripts/pack-mcpb.mjs
+          node --test scripts/verify-exe.mjs scripts/verify-mcpb.mjs
+
+      - name: Verify CalDAV setup on the packaged executable
+        working-directory: PlainDo-MCP
+        run: |
+          $env:PLAINDO_TEST_OPENSSL = Join-Path $env:ProgramFiles 'Git/usr/bin/openssl.exe'
+          $env:PLAINDO_TEST_MCP_EXE = (Resolve-Path dist/plaindo-mcp.exe).Path
+          node --test scripts/verify-calendar-stdio.mjs
+
+      - name: Assemble corresponding source and license notices
+        working-directory: PlainDo-MCP
+        run: |
+          $mcpSource = Join-Path (Get-Location) 'dist/plaindo-mcp-source.zip'
+          $coreSource = Join-Path (Get-Location) 'dist/plaindo-core-source.zip'
+          git archive --format=zip --prefix=PlainDo-MCP/ "--output=$mcpSource" $env:MCP_SHA
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $core = (Get-Content -Raw (Join-Path $env:RUNNER_TEMP 'release-provenance.json') | ConvertFrom-Json).core
+          Invoke-WebRequest -Uri $core.sourceArchive -OutFile $coreSource
+          $nodeLicense = Join-Path $env:RUNNER_TEMP 'node-license.txt'
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/nodejs/node/v26.15.1/LICENSE' -OutFile $nodeLicense
+          node scripts/release-notices.mjs --output dist/licenses --node-license $nodeLicense
+
+      - name: Record release checksums
+        working-directory: PlainDo-MCP
+        run: |
+          Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'release-provenance.json') -Destination dist/release-provenance.json
+          ./scripts/release-checksums.ps1 -Directory dist -Version $env:RELEASE_VERSION -Write
+
+      - name: Upload the candidate
+        id: candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plaindo-mcp-windows-x64-candidate-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: |
+            PlainDo-MCP/dist/plaindo-mcp.exe
+            PlainDo-MCP/dist/plaindo-mcp-${{ inputs.release_version }}.mcpb
+            PlainDo-MCP/dist/plaindo-mcp-source.zip
+            PlainDo-MCP/dist/plaindo-core-source.zip
+            PlainDo-MCP/dist/licenses/
+            PlainDo-MCP/dist/SHA256SUMS.txt
+            PlainDo-MCP/dist/release-provenance.json
+
+      - name: Download the candidate from this run
+        id: first_download
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.candidate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/gtdtxt-download
+          merge-multiple: true
+
+      - name: Wait for artifact visibility
+        if: steps.first_download.outcome == 'failure'
+        run: Start-Sleep -Seconds 10
+
+      - name: Retry the same candidate download
+        if: steps.first_download.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.candidate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/gtdtxt-download
+          merge-multiple: true
+
+      - name: Verify the downloaded files
+        working-directory: PlainDo-MCP
+        run: |
+          $download = Join-Path $env:RUNNER_TEMP 'gtdtxt-download'
+          $originalManifest = (Get-FileHash -LiteralPath dist/SHA256SUMS.txt -Algorithm SHA256).Hash
+          $downloadedManifest = (Get-FileHash -LiteralPath (Join-Path $download 'SHA256SUMS.txt') -Algorithm SHA256).Hash
+          if ($originalManifest -cne $downloadedManifest) { throw 'The downloaded checksum file differs from the original.' }
+          ./scripts/release-checksums.ps1 -Directory $download -Version $env:RELEASE_VERSION
