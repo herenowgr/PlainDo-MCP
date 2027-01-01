@@ -347,7 +347,7 @@ The MCP client selects a tool and its arguments from the user's request and pres
 
 ## Development and acceptance
 
-- `npm ci` installs the compiled packages from the pinned [PlainDo Core v0.1.14 release](https://github.com/herenowgr/PlainDo-core/releases/tag/v0.1.14). Keep the PlainDo checkout in the sibling `PlainDo-app` folder and the GTD.txt protocol checkout in `GTD.txt Protocol` when running the separate cross-project acceptance tests.
+- `npm ci` installs the compiled packages from the pinned [PlainDo Core v0.1.15 release](https://github.com/herenowgr/PlainDo-core/releases/tag/v0.1.15). Keep the PlainDo checkout in the sibling `PlainDo-app` folder and the GTD.txt protocol checkout in `GTD.txt Protocol` when running the separate cross-project acceptance tests.
 - Run `npm ci` to install dependencies from the lockfile.
 - Run `npm run typecheck` to check the TypeScript sources.
 - Run `npm run build` to compile the server.

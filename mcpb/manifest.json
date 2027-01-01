@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "plaindo-mcp",
   "display_name": "PlainDo-MCP",
-  "version": "0.1.5-beta.4",
+  "version": "0.1.5-beta.5",
   "license": "MIT",
   "description": "Find next actions and manage a local or WebDAV GTD.txt collection with explicit approval for record changes.",
   "author": {

@@ -142,7 +142,7 @@ Direct sign-in for Google Calendar and Outlook is not available.
 
 - **Protocol:** a local MCP server over `stdio`, built with the MCP TypeScript SDK v2.
 - **Systems:** Windows x64, and Linux x64 and ARM64 with glibc. The standalone programs include Node.js.
-- **Rules and sync:** [PlainDo Core v0.1.14](https://github.com/herenowgr/PlainDo-core/releases/tag/v0.1.14), the same libraries as the app.
+- **Rules and sync:** [PlainDo Core v0.1.15](https://github.com/herenowgr/PlainDo-core/releases/tag/v0.1.15), the same libraries as the app.
 - **Write checks:** approval forms apply to the version shown. Checklist toggles use the revision the client read. Supported interrupted writes can be resumed.
 - **WebDAV lists:** ask *Open MCP settings* and choose **Collection**. See [Collection settings](docs/documentation.md#collection-settings).
 

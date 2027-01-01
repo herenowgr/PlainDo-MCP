@@ -1,6 +1,6 @@
 {
   "name": "plaindo-mcp",
-  "version": "0.1.5-beta.4",
+  "version": "0.1.5-beta.5",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -24,9 +24,9 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.6.0",
-    "@plaindo/dav-core": "https://github.com/herenowgr/PlainDo-core/releases/download/v0.1.14/plaindo-dav-core-0.1.14.tgz",
-    "@plaindo/gtdtxt-core": "https://github.com/herenowgr/PlainDo-core/releases/download/v0.1.14/plaindo-gtdtxt-core-0.1.14.tgz",
-    "@plaindo/gtdtxt-dav": "https://github.com/herenowgr/PlainDo-core/releases/download/v0.1.14/plaindo-gtdtxt-dav-0.1.14.tgz",
+    "@plaindo/dav-core": "https://github.com/herenowgr/PlainDo-core/releases/download/v0.1.15/plaindo-dav-core-0.1.15.tgz",
+    "@plaindo/gtdtxt-core": "https://github.com/herenowgr/PlainDo-core/releases/download/v0.1.15/plaindo-gtdtxt-core-0.1.15.tgz",
+    "@plaindo/gtdtxt-dav": "https://github.com/herenowgr/PlainDo-core/releases/download/v0.1.15/plaindo-gtdtxt-dav-0.1.15.tgz",
     "ical.js": "2.2.1",
     "supports-color": "8.1.1",
     "zod": "^4.6.7"
